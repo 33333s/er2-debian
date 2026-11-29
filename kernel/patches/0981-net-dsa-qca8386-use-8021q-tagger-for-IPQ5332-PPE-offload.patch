@@ -1,3 +1,11 @@
+Subject: [PATCH] net: dsa: qca8386: switch to 802.1Q tagger for IPQ5332 PPE hardware offload
+SPDX-License-Identifier: GPL-2.0
+
+Switch QCA8386 DSA from proprietary DSA_TAG_PROTO_QCA to standard 802.1Q
+tagging (DSA_TAG_PROTO_VSC73XX_8021Q) with hardware VTU configuration and
+PORT_VLAN_PROP enabled so Qualcomm IPQ5332 PPE hardware flow offload works
+bidirectionally with DSA switch ports.
+
 --- drivers/net/dsa/qca/Kconfig.orig	2026-11-29 06:35:14.424482801 +0800
 +++ drivers/net/dsa/qca/Kconfig	2026-11-29 06:40:19.462417371 +0800
 @@ -28,7 +28,8 @@
