@@ -1,0 +1,18 @@
+# Device-specific factory backups (MAC / ART / bootloader — NEVER commit!)
+backup/
+
+# Build outputs, large images & personal SSH keys (published via GitHub Releases)
+out/
+
+# Scratch bring-up logs & duplicate compressed hardware dumps
+hardware/boot-6.18.55-ramtest*.log
+hardware/er2-5.4.213-config.gz
+hardware/er2-live.dtb
+hardware/er2-dmesg.log
+*.log
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db

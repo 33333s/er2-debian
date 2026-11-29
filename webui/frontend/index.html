@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ER2</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Login -->
+  <div id="login-overlay" class="login-overlay hidden">
+    <div class="login-card">
+      <div class="login-head">
+        <svg class="ic ic-lg"><use href="/icons/sprite.svg#ic-server"></use></svg>
+        <h1>ER2</h1>
+      </div>
+      <form id="login-form">
+        <div class="field">
+          <label for="login-user">用户名</label>
+          <input type="text" id="login-user" value="root" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="login-pass">密码</label>
+          <input type="password" id="login-pass" autocomplete="current-password" required />
+        </div>
+        <div id="login-error" class="form-error"></div>
+        <button type="submit" class="btn btn-primary full-width">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-lock"></use></svg>
+          <span>登录</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div id="app" class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-server"></use></svg>
+        </div>
+        <span class="brand-name">ER2</span>
+      </div>
+
+      <nav class="nav-list" id="nav-list">
+        <button class="nav-item active" data-tab="dashboard">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-layout-dashboard"></use></svg><span>总览</span>
+        </button>
+        <button class="nav-item" data-tab="ppe">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-zap"></use></svg><span>PPE / NSS</span>
+        </button>
+        <button class="nav-item" data-tab="cpu">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-cpu"></use></svg><span>CPU / LED</span>
+        </button>
+        <button class="nav-item" data-tab="sfp">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-cable"></use></svg><span>SFP+</span>
+        </button>
+        <button class="nav-item" data-tab="switch">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-network"></use></svg><span>交换机</span>
+        </button>
+        <button class="nav-item" data-tab="nvme">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-hard-drive"></use></svg><span>NVMe</span>
+        </button>
+        <button class="nav-item" data-tab="network">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-globe"></use></svg><span>网络</span>
+        </button>
+        <button class="nav-item" data-tab="firewall">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-shield"></use></svg><span>防火墙</span>
+        </button>
+        <button class="nav-item" data-tab="shell">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-terminal"></use></svg><span>终端</span>
+        </button>
+        <button class="nav-item" data-tab="system">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-settings"></use></svg><span>系统</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="btn-theme" class="btn btn-ghost btn-sm" title="切换深浅主题">
+          <svg class="ic" id="theme-icon"><use href="/icons/sprite.svg#ic-moon"></use></svg>
+          <span id="theme-label">深色</span>
+        </button>
+        <button id="btn-logout" class="btn btn-ghost btn-sm" title="退出">
+          <svg class="ic"><use href="/icons/sprite.svg#ic-log-out"></use></svg>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-menu" class="btn btn-ghost btn-sm mobile-only">
+            <svg class="ic"><use href="/icons/sprite.svg#ic-menu"></use></svg>
+          </button>
+          <h2 id="page-title">总览</h2>
+        </div>
+        <div class="topbar-right">
+          <span class="stat-chip" id="top-uptime">--</span>
+          <span class="stat-chip" id="top-temp">--°C</span>
+          <span class="stat-chip chip-accent" id="top-sfp">SFP+ --</span>
+        </div>
+      </header>
+
+      <div id="content" class="content">
+        <!-- ================= DASHBOARD ================= -->
+        <section id="tab-dashboard" class="tab-pane active">
+          <div class="kpi-grid">
+            <div class="card kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">CPU</span>
+                <svg class="ic ic-muted"><use href="/icons/sprite.svg#ic-cpu"></use></svg>
+              </div>
+              <div class="kpi-val" id="kpi-cpu">--%</div>
+              <div class="meter"><div class="meter-fill fill-primary" id="bar-cpu"></div></div>
+              <div class="kpi-meta" id="kpi-cpu-sub">--</div>
+            </div>
+
+            <div class="card kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">内存</span>
+                <svg class="ic ic-muted"><use href="/icons/sprite.svg#ic-database"></use></svg>
+              </div>
+              <div class="kpi-val" id="kpi-mem">--%</div>
+              <div class="meter"><div class="meter-fill fill-kraft" id="bar-mem"></div></div>
+              <div class="kpi-meta" id="kpi-mem-sub">--</div>
+            </div>
+
+            <div class="card kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">连接数</span>
+                <svg class="ic ic-muted"><use href="/icons/sprite.svg#ic-activity"></use></svg>
+              </div>
+              <div class="kpi-val" id="kpi-ct">--</div>
+              <div class="meter"><div class="meter-fill fill-ok" id="bar-ct"></div></div>
+              <div class="kpi-meta" id="kpi-ct-sub">--</div>
+            </div>
+
+            <div class="card kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">温度</span>
+                <svg class="ic ic-muted"><use href="/icons/sprite.svg#ic-thermometer"></use></svg>
+              </div>
+              <div class="kpi-val" id="kpi-temp">--°C</div>
+              <div class="meter"><div class="meter-fill fill-warn" id="bar-temp"></div></div>
+              <div class="kpi-meta" id="kpi-temp-sub">--</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>端口</h3>
+            </div>
+            <div class="port-panel" id="dash-ports"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h3>吞吐量 (Mbps)</h3>
+                <div class="legend">
+                  <span><i class="sw sw-1"></i>WAN RX</span>
+                  <span><i class="sw sw-2"></i>WAN TX</span>
+                  <span><i class="sw sw-3"></i>LAN RX</span>
+                </div>
+              </div>
+              <canvas id="chart-net" class="chart-canvas" height="175"></canvas>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>CPU / 温度 / 内存</h3>
+                <div class="legend">
+                  <span><i class="sw sw-1"></i>CPU %</span>
+                  <span><i class="sw sw-3"></i>°C</span>
+                  <span><i class="sw sw-2"></i>RAM %</span>
+                </div>
+              </div>
+              <canvas id="chart-cpu" class="chart-canvas" height="175"></canvas>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div class="card">
+              <div class="card-header"><h3>核心负载</h3></div>
+              <div id="dash-cores" class="stack-sm"></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>温度传感器</h3></div>
+              <div id="dash-thermals" class="stack-sm"></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>设备状态</h3></div>
+              <div id="dash-sys-summary" class="kv-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PPE / NSS ================= -->
+        <section id="tab-ppe" class="tab-pane">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h3>PPE 流卸载</h3>
+                <span class="badge" id="ppe-mode-badge">--</span>
+              </div>
+              <div class="field">
+                <label>模式</label>
+                <select id="ppe-offload-mode">
+                  <option value="hw">PPE 硬件卸载</option>
+                  <option value="sw">软件 Flowtable</option>
+                  <option value="off">关闭</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>卸载接口</label>
+                <div class="check-group" id="ppe-dev-checks"></div>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-primary" id="btn-ppe-save-offload">应用</button>
+                <button class="btn btn-secondary" id="btn-ppe-balance-irq">均衡 EDMA IRQ</button>
+              </div>
+              <pre class="code-box mt-12" id="ppe-flowtable-box">--</pre>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><h3>内核转发</h3></div>
+              <div class="check-group mb-12">
+                <label class="switch-row"><input type="checkbox" id="sys-ip-fwd" /> IPv4 转发</label>
+                <label class="switch-row"><input type="checkbox" id="sys-ip6-fwd" /> IPv6 转发</label>
+                <label class="switch-row"><input type="checkbox" id="sys-ct-liberal" /> TCP Liberal</label>
+              </div>
+              <div class="form-grid-2">
+                <div class="field">
+                  <label>拥塞控制</label>
+                  <select id="sys-tcp-cc">
+                    <option value="bbr">bbr</option>
+                    <option value="cubic">cubic</option>
+                    <option value="reno">reno</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>队列调度</label>
+                  <select id="sys-qdisc">
+                    <option value="fq">fq</option>
+                    <option value="fq_codel">fq_codel</option>
+                    <option value="cake">cake</option>
+                    <option value="pfifo_fast">pfifo_fast</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label>nf_conntrack_max</label>
+                <input type="number" id="sys-ct-max" min="4096" max="262144" step="4096" />
+              </div>
+              <button class="btn btn-primary" id="btn-ppe-save-sysctl">保存</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><h3>网卡卸载 (ethtool)</h3></div>
+              <div id="ppe-nic-offloads"></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>NSS 时钟</h3></div>
+              <div class="table-wrap"><table class="table" id="ppe-clocks-tbl"></table></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><h3>PPE 端口计数</h3></div>
+              <div class="table-wrap"><table class="table" id="ppe-ports-tbl"></table></div>
+              <div class="card-header mt-16"><h3>PPE 队列 (QM)</h3></div>
+              <div class="table-wrap"><table class="table" id="ppe-qm-tbl"></table></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>EDMA IRQ</h3></div>
+              <div class="table-wrap"><table class="table" id="ppe-irqs-tbl"></table></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>DebugFS</h3>
+              <button class="btn btn-ghost btn-sm" id="btn-ppe-refresh">
+                <svg class="ic"><use href="/icons/sprite.svg#ic-refresh-cw"></use></svg><span>刷新</span>
+              </button>
+            </div>
+            <pre class="code-box" id="ppe-raw-debugfs">--</pre>
+          </div>
+        </section>
+
+        <!-- ================= CPU & LED ================= -->
+        <section id="tab-cpu" class="tab-pane">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><h3>CPU 调频</h3></div>
+              <div class="btn-row mb-12">
+                <button class="btn btn-primary" data-cpu-preset="performance">
+                  <svg class="ic"><use href="/icons/sprite.svg#ic-gauge"></use></svg><span>性能 1.5G</span>
+                </button>
+                <button class="btn btn-secondary" data-cpu-preset="balanced">
+                  <svg class="ic"><use href="/icons/sprite.svg#ic-sliders-horizontal"></use></svg><span>均衡</span>
+                </button>
+                <button class="btn btn-ghost" data-cpu-preset="powersave"><span>节能 1.1G</span></button>
+              </div>
+              <div class="form-grid-2">
+                <div class="field"><label>Governor</label><select id="cpu-gov"></select></div>
+                <div class="field"><label>Boost</label><select id="cpu-boost"><option value="1">开</option><option value="0">关</option></select></div>
+                <div class="field"><label>最小频率</label><select id="cpu-min-freq"></select></div>
+                <div class="field"><label>最大频率</label><select id="cpu-max-freq"></select></div>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-primary" id="btn-cpu-apply">应用</button>
+                <button class="btn btn-secondary" id="btn-cpu-rps-on">开启 RPS</button>
+                <button class="btn btn-ghost" id="btn-cpu-rps-off">关闭 RPS</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><h3>核心开关</h3></div>
+              <div id="cpu-core-controls" class="stack-sm"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>LED</h3></div>
+            <div id="led-controls" class="grid-2"></div>
+          </div>
+        </section>
+
+        <!-- ================= SFP+ ================= -->
+        <section id="tab-sfp" class="tab-pane">
+          <div class="kpi-grid" id="sfp-kpis"></div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><h3>SFP+ 配置</h3></div>
+              <div class="field">
+                <label>角色</label>
+                <select id="sfp-role">
+                  <option value="wan_dhcp">WAN (DHCP)</option>
+                  <option value="static">静态 IP</option>
+                  <option value="bridge_lan">桥接 br-lan</option>
+                </select>
+              </div>
+              <div id="sfp-static-fields" class="form-grid-2 hidden">
+                <div class="field"><label>IP / 掩码</label><input id="sfp-static-ip" placeholder="192.168.68.2/24" /></div>
+                <div class="field"><label>网关</label><input id="sfp-gateway" placeholder="192.168.68.1" /></div>
+              </div>
+              <div class="form-grid-2">
+                <div class="field"><label>MTU</label><input type="number" id="sfp-mtu" value="1500" min="576" max="9000" /></div>
+                <div class="field">
+                  <label>LED</label>
+                  <select id="sfp-led-trig">
+                    <option value="netdev">netdev</option>
+                    <option value="default-on">常亮</option>
+                    <option value="none">关闭</option>
+                    <option value="heartbeat">心跳</option>
+                  </select>
+                </div>
+              </div>
+              <div class="check-group mb-12">
+                <label class="switch-row"><input type="checkbox" id="sfp-pause-rx" /> RX Pause</label>
+                <label class="switch-row"><input type="checkbox" id="sfp-pause-tx" /> TX Pause</label>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-primary" id="btn-sfp-save">保存</button>
+                <button class="btn btn-secondary" id="btn-sfp-up">UP</button>
+                <button class="btn btn-danger" id="btn-sfp-down">DOWN</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><h3>状态机</h3></div>
+              <div id="sfp-sm-list" class="kv-list"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>EEPROM / DDM</h3></div>
+            <div id="sfp-eeprom-list" class="kv-grid"></div>
+          </div>
+        </section>
+
+        <!-- ================= SWITCH ================= -->
+        <section id="tab-switch" class="tab-pane">
+          <div class="card">
+            <div class="card-header">
+              <h3>端口</h3>
+              <label class="switch-row"><input type="checkbox" id="sw-vlan-filter" /> VLAN Filtering</label>
+            </div>
+            <div class="table-wrap"><table class="table" id="sw-ports-tbl"></table></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><h3>VLAN</h3></div>
+              <div class="form-grid-3 mb-12">
+                <select id="vlan-port">
+                  <option value="lan1">lan1</option><option value="lan2">lan2</option><option value="lan3">lan3</option>
+                  <option value="wan">wan</option><option value="sfp">sfp</option>
+                </select>
+                <input type="number" id="vlan-vid" placeholder="VID" min="1" max="4094" value="10" />
+                <button class="btn btn-primary" id="btn-vlan-add">
+                  <svg class="ic"><use href="/icons/sprite.svg#ic-plus"></use></svg><span>添加</span>
+                </button>
+              </div>
+              <div class="check-group mb-12">
+                <label class="switch-row"><input type="checkbox" id="vlan-pvid" checked /> PVID</label>
+                <label class="switch-row"><input type="checkbox" id="vlan-untagged" checked /> Untagged</label>
+              </div>
+              <div class="table-wrap"><table class="table" id="sw-vlans-tbl"></table></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><h3>FDB</h3></div>
+              <div class="table-wrap"><table class="table" id="sw-fdb-tbl"></table></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= NVME ================= -->
+        <section id="tab-nvme" class="tab-pane">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h3>PCIe</h3>
+                <button class="btn btn-secondary btn-sm" id="btn-pci-rescan">
+                  <svg class="ic"><use href="/icons/sprite.svg#ic-refresh-cw"></use></svg><span>重扫</span>
+                </button>
+              </div>
+              <div class="table-wrap"><table class="table" id="pci-tbl"></table></div>
+              <pre class="code-box mt-12" id="lspci-box">--</pre>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><h3>挂载</h3></div>
+              <div id="mounts-list" class="stack-sm"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>NVMe</h3></div>
+            <div id="nvme-devices-box"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>块设备</h3></div>
+            <div class="table-wrap"><table class="table" id="lsblk-tbl"></table></div>
+          </div>
+        </section>
+
+        <!-- ================= NETWORK ================= -->
+        <section id="tab-network" class="tab-pane">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><h3>LAN (br-lan)</h3></div>
+              <div class="field"><label>IP / 掩码</label><input id="net-lan-addr" placeholder="192.168.26.1/24" /></div>
+              <div class="check-group mb-12">
+                <label class="switch-row"><input type="checkbox" id="net-lan-dhcp" /> DHCP 服务</label>
+              </div>
+              <div class="form-grid-2">
+                <div class="field"><label>起始偏移</label><input type="number" id="net-lan-offset" value="100" /></div>
+                <div class="field"><label>地址池大小</label><input type="number" id="net-lan-size" value="100" /></div>
+              </div>
+              <div class="field"><label>DNS</label><input id="net-lan-dns" placeholder="223.5.5.5 1.1.1.1" /></div>
+              <button class="btn btn-primary" id="btn-net-save-lan">保存</button>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><h3>WAN</h3></div>
+              <div class="field">
+                <label>模式</label>
+                <select id="net-wan-mode"><option value="dhcp">DHCP</option><option value="static">静态 IP</option></select>
+              </div>
+              <div id="net-wan-static" class="hidden">
+                <div class="field"><label>IP / 掩码</label><input id="net-wan-addr" placeholder="192.168.1.2/24" /></div>
+                <div class="field"><label>网关</label><input id="net-wan-gw" placeholder="192.168.1.1" /></div>
+                <div class="field"><label>DNS</label><input id="net-wan-dns" placeholder="223.5.5.5" /></div>
+              </div>
+              <button class="btn btn-primary" id="btn-net-save-wan">保存</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><h3>路由表</h3></div>
+              <div class="form-grid-4 mb-12">
+                <input id="rt-dst" placeholder="目标 CIDR" />
+                <input id="rt-gw" placeholder="网关" />
+                <input id="rt-dev" placeholder="接口" />
+                <button class="btn btn-primary" id="btn-rt-add">添加</button>
+              </div>
+              <div class="table-wrap"><table class="table" id="net-routes-tbl"></table></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><h3>邻居表 (ARP)</h3></div>
+              <div class="table-wrap"><table class="table" id="net-neigh-tbl"></table></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>Ping</h3></div>
+            <div class="form-grid-3 mb-12">
+              <input id="diag-host" value="223.5.5.5" placeholder="主机" />
+              <select id="diag-iface">
+                <option value="">默认</option><option value="sfp">sfp</option>
+                <option value="wan">wan</option><option value="br-lan">br-lan</option>
+              </select>
+              <button class="btn btn-primary" id="btn-diag-ping">
+                <svg class="ic"><use href="/icons/sprite.svg#ic-play"></use></svg><span>执行</span>
+              </button>
+            </div>
+            <pre class="code-box" id="diag-output">--</pre>
+          </div>
+        </section>
+
+        <!-- ================= FIREWALL ================= -->
+        <section id="tab-firewall" class="tab-pane">
+          <div class="card">
+            <div class="card-header">
+              <h3>策略</h3>
+              <button class="btn btn-primary btn-sm" id="btn-fw-save-opts">应用</button>
+            </div>
+            <div class="form-grid-3">
+              <label class="switch-row"><input type="checkbox" id="fw-nat" /> NAT Masquerade</label>
+              <label class="switch-row"><input type="checkbox" id="fw-syn" /> SYN 限速</label>
+              <label class="switch-row"><input type="checkbox" id="fw-mss" /> MSS 钳位</label>
+              <label class="switch-row"><input type="checkbox" id="fw-ping" /> WAN Ping</label>
+              <label class="switch-row"><input type="checkbox" id="fw-ssh" /> WAN SSH</label>
+              <label class="switch-row"><input type="checkbox" id="fw-webui" /> WAN WebUI</label>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>端口转发</h3></div>
+            <div class="form-grid-6 mb-12">
+              <input id="pf-name" placeholder="名称" />
+              <select id="pf-proto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="tcp+udp">TCP+UDP</option></select>
+              <select id="pf-iface"><option value="any">全部</option><option value="sfp">sfp</option><option value="wan">wan</option></select>
+              <input id="pf-ext" placeholder="外部端口" />
+              <input id="pf-dip" placeholder="目标 IP" />
+              <div class="inline-flex">
+                <input id="pf-dport" placeholder="目标端口" />
+                <button class="btn btn-primary" id="btn-pf-add">添加</button>
+              </div>
+            </div>
+            <div class="table-wrap"><table class="table" id="fw-pf-tbl"></table></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>过滤规则</h3></div>
+            <div class="form-grid-6 mb-12">
+              <input id="cr-name" placeholder="名称" />
+              <select id="cr-chain"><option value="input">INPUT</option><option value="forward">FORWARD</option></select>
+              <select id="cr-action"><option value="accept">ACCEPT</option><option value="drop">DROP</option><option value="reject">REJECT</option></select>
+              <select id="cr-proto"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="tcp+udp">TCP+UDP</option><option value="icmp">ICMP</option><option value="any">ANY</option></select>
+              <input id="cr-src" placeholder="源 IP" />
+              <div class="inline-flex">
+                <input id="cr-dport" placeholder="端口" />
+                <button class="btn btn-primary" id="btn-cr-add">添加</button>
+              </div>
+            </div>
+            <div class="table-wrap"><table class="table" id="fw-cr-tbl"></table></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><h3>监听端口</h3></div>
+              <div class="table-wrap"><table class="table" id="fw-listen-tbl"></table></div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <h3>连接表</h3>
+                <div class="inline-flex">
+                  <input id="ct-filter" class="input-sm" placeholder="筛选" />
+                  <button class="btn btn-danger btn-sm" id="btn-ct-flush">清空</button>
+                </div>
+              </div>
+              <div class="table-wrap"><table class="table" id="fw-ct-tbl"></table></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>nftables</h3></div>
+            <pre class="code-box" id="fw-ruleset-box">--</pre>
+          </div>
+        </section>
+
+        <!-- ================= SHELL ================= -->
+        <section id="tab-shell" class="tab-pane shell-pane">
+          <div class="card shell-card">
+            <div class="card-header">
+              <h3>Shell</h3>
+              <div class="btn-row">
+                <button class="btn btn-secondary btn-sm" id="btn-shell-reload">
+                  <svg class="ic"><use href="/icons/sprite.svg#ic-refresh-cw"></use></svg><span>重连</span>
+                </button>
+                <a class="btn btn-ghost btn-sm" id="btn-shell-popout" target="_blank" rel="noopener">
+                  <svg class="ic"><use href="/icons/sprite.svg#ic-external-link"></use></svg><span>新窗口</span>
+                </a>
+              </div>
+            </div>
+            <div class="shell-wrap">
+              <iframe id="shell-frame" class="shell-frame" title="Shell"></iframe>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= SYSTEM ================= -->
+        <section id="tab-system" class="tab-pane">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header"><h3>系统信息</h3></div>
+              <div id="sys-info-list" class="kv-list"></div>
+              <div class="btn-row mt-16">
+                <button class="btn btn-danger" id="btn-reboot">
+                  <svg class="ic"><use href="/icons/sprite.svg#ic-power"></use></svg><span>重启</span>
+                </button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>修改密码</h3></div>
+              <div class="field"><label>新密码</label><input type="password" id="new-pw" /></div>
+              <button class="btn btn-primary" id="btn-change-pw">保存</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>日志</h3>
+              <div class="btn-row">
+                <button class="btn btn-secondary btn-sm" data-log-src="dmesg">dmesg</button>
+                <button class="btn btn-secondary btn-sm" data-log-src="journal">journal</button>
+                <button class="btn btn-secondary btn-sm" data-log-src="webui">webui</button>
+              </div>
+            </div>
+            <pre class="code-box" id="sys-logs-box">--</pre>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>U-Boot</h3></div>
+            <pre class="code-box" id="sys-uboot-box">--</pre>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

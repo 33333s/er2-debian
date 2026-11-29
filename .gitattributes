@@ -1,0 +1,9 @@
+* text=auto
+*.sh text eol=lf
+*.service text eol=lf
+*.patch text eol=lf
+*.dts text eol=lf
+*.its.in text eol=lf
+*.py text eol=lf
+*.config text eol=lf
+*.png binary

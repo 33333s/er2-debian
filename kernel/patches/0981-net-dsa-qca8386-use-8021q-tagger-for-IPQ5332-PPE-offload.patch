@@ -1,0 +1,399 @@
+--- drivers/net/dsa/qca/Kconfig.orig	2026-11-29 06:35:14.424482801 +0800
++++ drivers/net/dsa/qca/Kconfig	2026-11-29 06:40:19.462417371 +0800
+@@ -28,7 +28,8 @@
+ config NET_DSA_QCA8386
+ 	tristate "Qualcomm QCA8386 (Manhattan) Ethernet switch support"
+ 	depends on NET_DSA
+-	select NET_DSA_TAG_QCA
++	select NET_DSA_TAG_VSC73XX_8021Q
++	select NET_DSA_TAG_8021Q
+ 	select REGMAP
+ 	help
+ 	  This enables support for the Qualcomm QCA8386 ("Manhattan"/MHT)
+--- drivers/net/dsa/qca/qca8386.c.orig	2026-11-29 06:35:14.423482814 +0800
++++ drivers/net/dsa/qca/qca8386.c	2026-11-29 06:40:19.462417371 +0800
+@@ -44,6 +44,10 @@
+ #include <linux/reset.h>
+ #include <linux/delay.h>
+ #include <linux/if_bridge.h>
++#include <linux/if_vlan.h>
++#include <linux/iopoll.h>
++#include <linux/dsa/8021q.h>
++#include <linux/rtnetlink.h>
+ 
+ /* ---- QCA8386 identity + indirect-MDIO access ---------------------------- */
+ 
+@@ -96,8 +100,33 @@
+ #define   QCA8386_FW_CTRL1_MC_DP_MASK		GENMASK(14, 8)
+ #define   QCA8386_FW_CTRL1_UC_DP_MASK		GENMASK(6, 0)
+ 
++#define QCA8386_REG_ATU_FUNC			0x60c
++#define   QCA8386_ATU_FUNC_BUSY			BIT(31)
++#define   QCA8386_ATU_FUNC_FLUSH		1
++
++#define QCA8386_REG_VTU_FUNC0			0x610
++#define   QCA8386_VTU_FUNC0_VALID		BIT(20)
++#define   QCA8386_VTU_FUNC0_IVL_EN		BIT(19)
++#define   QCA8386_VTU_FUNC0_EG_MODE_SHIFT(_i)	(4 + (_i) * 2)
++#define   QCA8386_VTU_FUNC0_EG_MODE_MASK(_i)	(GENMASK(1, 0) << QCA8386_VTU_FUNC0_EG_MODE_SHIFT(_i))
++#define   QCA8386_VTU_FUNC0_EG_MODE_UNTAG(_i)	(0x1U << QCA8386_VTU_FUNC0_EG_MODE_SHIFT(_i))
++#define   QCA8386_VTU_FUNC0_EG_MODE_TAG(_i)	(0x2U << QCA8386_VTU_FUNC0_EG_MODE_SHIFT(_i))
++#define   QCA8386_VTU_FUNC0_EG_MODE_NOT(_i)	(0x3U << QCA8386_VTU_FUNC0_EG_MODE_SHIFT(_i))
++
++#define QCA8386_REG_VTU_FUNC1			0x614
++#define   QCA8386_VTU_FUNC1_BUSY		BIT(31)
++#define   QCA8386_VTU_FUNC1_VID_MASK		GENMASK(27, 16)
++#define   QCA8386_VTU_FUNC1_FULL		BIT(4)
++#define   QCA8386_VLAN_FLUSH			1
++#define   QCA8386_VLAN_LOAD			2
++#define   QCA8386_VLAN_PURGE			3
++#define   QCA8386_VLAN_READ			6
++
+ #define QCA8386_PORT_LOOKUP_CTRL(_i)		(0x660 + (_i) * 0xc)
+ #define   QCA8386_PORT_LOOKUP_MEMBER		GENMASK(6, 0)
++#define   QCA8386_PORT_LOOKUP_VLAN_MODE_MASK	GENMASK(9, 8)
++#define   QCA8386_PORT_LOOKUP_VLAN_MODE_NONE	FIELD_PREP(QCA8386_PORT_LOOKUP_VLAN_MODE_MASK, 0x0)
++#define   QCA8386_PORT_LOOKUP_VLAN_MODE_SECURE	FIELD_PREP(QCA8386_PORT_LOOKUP_VLAN_MODE_MASK, 0x3)
+ #define   QCA8386_PORT_LOOKUP_STATE_MASK	GENMASK(18, 16)
+ #define   QCA8386_PORT_LOOKUP_STATE(x)		FIELD_PREP(QCA8386_PORT_LOOKUP_STATE_MASK, x)
+ #define   QCA8386_PORT_LOOKUP_STATE_DISABLED	QCA8386_PORT_LOOKUP_STATE(0x0)
+@@ -111,6 +140,8 @@
+ #define QCA8386_REG_PORT_VLAN_CTRL0(_i)		(0x420 + (_i) * 8)
+ #define   QCA8386_PORT_VLAN_CVID(x)		FIELD_PREP(GENMASK(27, 16), x)
+ #define   QCA8386_PORT_VLAN_SVID(x)		FIELD_PREP(GENMASK(11, 0), x)
++#define QCA8386_REG_PORT_VLAN_CTRL1(_i)		(0x424 + (_i) * 8)
++#define   QCA8386_PORT_VLAN1_PORT_VLAN_PROP	BIT(6)
+ #define QCA8386_EGRESS_VLAN(x)			(0x0c70 + (4 * ((x) / 2)))
+ #define   QCA8386_EGREES_VLAN_PORT_SHIFT(_i)	(16 * ((_i) % 2))
+ #define   QCA8386_EGREES_VLAN_PORT_MASK(_i)	(GENMASK(11, 0) << QCA8386_EGREES_VLAN_PORT_SHIFT(_i))
+@@ -169,6 +200,7 @@
+ 
+ 	struct reset_control_bulk_data resets[QCA8386_NUM_RESETS];
+ 	struct clk_bulk_data clks[QCA8386_NUM_CLKS];
++	struct mutex vtu_mutex;
+ 
+ 	struct mutex reg_mutex;
+ 	u8 switch_id;
+@@ -579,11 +611,161 @@
+ 
+ /* ---- DSA / phylink ops ------------------------------------------------- */
+ 
++static int qca8386_busy_wait(struct qca8386_priv *priv, u32 reg, u32 mask)
++{
++	u32 val;
++	int ret;
++
++	ret = read_poll_timeout(qca8386_read, ret,
++				ret < 0 || !(val & mask),
++				10, 50000, false, priv, reg, &val);
++	return ret;
++}
++
++static int qca8386_vtu_access(struct qca8386_priv *priv, u32 cmd, u16 vid)
++{
++	u32 reg = QCA8386_VTU_FUNC1_BUSY | cmd |
++		  FIELD_PREP(QCA8386_VTU_FUNC1_VID_MASK, vid);
++	int ret;
++
++	ret = qca8386_write(priv, QCA8386_REG_VTU_FUNC1, reg);
++	if (ret)
++		return ret;
++
++	ret = qca8386_busy_wait(priv, QCA8386_REG_VTU_FUNC1, QCA8386_VTU_FUNC1_BUSY);
++	if (ret)
++		return ret;
++
++	if (cmd == QCA8386_VLAN_LOAD) {
++		ret = qca8386_read(priv, QCA8386_REG_VTU_FUNC1, &reg);
++		if (ret)
++			return ret;
++		if (reg & QCA8386_VTU_FUNC1_FULL)
++			return -ENOMEM;
++	}
++
++	return 0;
++}
++
++static int qca8386_vtu_add(struct qca8386_priv *priv, int port, u16 vid, bool untagged)
++{
++	u32 reg;
++	int ret, i;
++
++	if (vid == 0)
++		return 0;
++
++	mutex_lock(&priv->vtu_mutex);
++	ret = qca8386_vtu_access(priv, QCA8386_VLAN_READ, vid);
++	if (ret)
++		goto out;
++
++	ret = qca8386_read(priv, QCA8386_REG_VTU_FUNC0, &reg);
++	if (ret)
++		goto out;
++
++	if (!(reg & QCA8386_VTU_FUNC0_VALID)) {
++		/* New VTU entry: mark all 7 hardware port slots as NOT_MEMBER first */
++		reg = QCA8386_VTU_FUNC0_VALID | QCA8386_VTU_FUNC0_IVL_EN;
++		for (i = 0; i < 7; i++)
++			reg |= QCA8386_VTU_FUNC0_EG_MODE_NOT(i);
++	} else {
++		reg |= QCA8386_VTU_FUNC0_VALID | QCA8386_VTU_FUNC0_IVL_EN;
++	}
++
++	reg &= ~QCA8386_VTU_FUNC0_EG_MODE_MASK(port);
++	reg |= untagged ? QCA8386_VTU_FUNC0_EG_MODE_UNTAG(port)
++			: QCA8386_VTU_FUNC0_EG_MODE_TAG(port);
++
++	ret = qca8386_write(priv, QCA8386_REG_VTU_FUNC0, reg);
++	if (ret)
++		goto out;
++
++	ret = qca8386_vtu_access(priv, QCA8386_VLAN_LOAD, vid);
++out:
++	mutex_unlock(&priv->vtu_mutex);
++	return ret;
++}
++
++static int qca8386_vtu_del(struct qca8386_priv *priv, int port, u16 vid)
++{
++	u32 reg, mask;
++	int ret, i;
++	bool empty = true;
++
++	mutex_lock(&priv->vtu_mutex);
++	ret = qca8386_vtu_access(priv, QCA8386_VLAN_READ, vid);
++	if (ret)
++		goto out;
++
++	ret = qca8386_read(priv, QCA8386_REG_VTU_FUNC0, &reg);
++	if (ret)
++		goto out;
++
++	if (!(reg & QCA8386_VTU_FUNC0_VALID))
++		goto out;
++
++	reg &= ~QCA8386_VTU_FUNC0_EG_MODE_MASK(port);
++	reg |= QCA8386_VTU_FUNC0_EG_MODE_NOT(port);
++
++	for (i = 0; i < QCA8386_NUM_PORTS; i++) {
++		mask = QCA8386_VTU_FUNC0_EG_MODE_NOT(i);
++		if ((reg & mask) != mask) {
++			empty = false;
++			break;
++		}
++	}
++
++	if (empty) {
++		ret = qca8386_vtu_access(priv, QCA8386_VLAN_PURGE, vid);
++	} else {
++		ret = qca8386_write(priv, QCA8386_REG_VTU_FUNC0, reg);
++		if (!ret)
++			ret = qca8386_vtu_access(priv, QCA8386_VLAN_LOAD, vid);
++	}
++out:
++	mutex_unlock(&priv->vtu_mutex);
++	return ret;
++}
++
++static int qca8386_tag_8021q_vlan_add(struct dsa_switch *ds, int port, u16 vid, u16 flags)
++{
++	struct qca8386_priv *priv = ds->priv;
++	bool untagged = flags & BRIDGE_VLAN_INFO_UNTAGGED;
++	bool pvid = flags & BRIDGE_VLAN_INFO_PVID;
++	int ret;
++
++	ret = qca8386_vtu_add(priv, port, vid, untagged);
++	if (ret)
++		return ret;
++
++	if (pvid) {
++		ret = qca8386_rmw(priv, QCA8386_EGRESS_VLAN(port),
++				  QCA8386_EGREES_VLAN_PORT_MASK(port),
++				  QCA8386_EGREES_VLAN_PORT(port, vid));
++		if (ret)
++			return ret;
++
++		ret = qca8386_write(priv, QCA8386_REG_PORT_VLAN_CTRL0(port),
++				    QCA8386_PORT_VLAN_CVID(vid) |
++				    QCA8386_PORT_VLAN_SVID(vid));
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++static int qca8386_tag_8021q_vlan_del(struct dsa_switch *ds, int port, u16 vid)
++{
++	return qca8386_vtu_del(ds->priv, port, vid);
++}
++
+ static enum dsa_tag_protocol
+ qca8386_get_tag_protocol(struct dsa_switch *ds, int port,
+ 			 enum dsa_tag_protocol mp)
+ {
+-	return DSA_TAG_PROTO_QCA;
++	return DSA_TAG_PROTO_VSC73XX_8021Q;
+ }
+ 
+ static int qca8386_setup(struct dsa_switch *ds)
+@@ -627,20 +809,31 @@
+ 	if (ret)
+ 		goto err_clk_disable;
+ 
+-	/* QCA header mode (tx+rx) on the CPU port so DSA tagging works. */
++	/* Disable 2-byte QCA header: use standard 802.1Q tags on CPU port for IPQ5332 PPE offload. */
+ 	ret = qca8386_rmw(priv, QCA8386_REG_PORT_HDR_CTRL(QCA8386_CPU_PORT),
+-			  QCA8386_PORT_HDR_CTRL_RX_MASK | QCA8386_PORT_HDR_CTRL_TX_MASK,
+-			  FIELD_PREP(QCA8386_PORT_HDR_CTRL_RX_MASK, QCA8386_PORT_HDR_CTRL_ALL) |
+-			  FIELD_PREP(QCA8386_PORT_HDR_CTRL_TX_MASK, QCA8386_PORT_HDR_CTRL_ALL));
++			  QCA8386_PORT_HDR_CTRL_RX_MASK | QCA8386_PORT_HDR_CTRL_TX_MASK, 0);
+ 	if (ret)
+ 		goto err_clk_disable;
+ 
+-	/* Start from a clean slate: no port forwards anywhere, and every user
+-	 * port's MAC is off until DSA enables it.
+-	 */
++	/* Flush VTU and ATU so tag_8021q starts from an empty VLAN/FDB table. */
++	qca8386_vtu_access(priv, QCA8386_VLAN_FLUSH, 0);
++	qca8386_write(priv, QCA8386_REG_ATU_FUNC, QCA8386_ATU_FUNC_BUSY | QCA8386_ATU_FUNC_FLUSH);
++	qca8386_busy_wait(priv, QCA8386_REG_ATU_FUNC, QCA8386_ATU_FUNC_BUSY);
++
++	/* Start from a clean slate: strict 802.1Q VTU mode + PORT_VLAN_PROP on all ports. */
+ 	dsa_switch_for_each_port(dp, ds) {
++		ret = qca8386_write(priv, QCA8386_REG_PORT_VLAN_CTRL1(dp->index),
++				    QCA8386_PORT_VLAN1_PORT_VLAN_PROP);
++		if (ret)
++			goto err_clk_disable;
++
+ 		ret = qca8386_rmw(priv, QCA8386_PORT_LOOKUP_CTRL(dp->index),
+-				  QCA8386_PORT_LOOKUP_MEMBER, 0);
++				  QCA8386_PORT_LOOKUP_MEMBER |
++				  QCA8386_PORT_LOOKUP_VLAN_MODE_MASK |
++				  QCA8386_PORT_LOOKUP_STATE_MASK |
++				  QCA8386_PORT_LOOKUP_LEARN,
++				  QCA8386_PORT_LOOKUP_VLAN_MODE_SECURE |
++				  (dsa_port_is_cpu(dp) ? (QCA8386_PORT_LOOKUP_STATE_FORWARD | QCA8386_PORT_LOOKUP_LEARN) : 0));
+ 		if (ret)
+ 			goto err_clk_disable;
+ 	}
+@@ -648,19 +841,19 @@
+ 	dsa_switch_for_each_user_port(dp, ds)
+ 		qca8386_port_set_status(priv, dp->index, 0);
+ 
+-	/* Flood unknown unicast/multicast/broadcast/IGMP to the CPU port. */
+-	ret = qca8386_write(priv, QCA8386_REG_GLOBAL_FW_CTRL1,
+-			    FIELD_PREP(QCA8386_FW_CTRL1_IGMP_DP_MASK, dsa_cpu_ports(ds)) |
+-			    FIELD_PREP(QCA8386_FW_CTRL1_BC_DP_MASK, dsa_cpu_ports(ds)) |
+-			    FIELD_PREP(QCA8386_FW_CTRL1_MC_DP_MASK, dsa_cpu_ports(ds)) |
+-			    FIELD_PREP(QCA8386_FW_CTRL1_UC_DP_MASK, dsa_cpu_ports(ds)));
+-	if (ret)
+-		goto err_clk_disable;
++	/* Allow flooding across all ports; PORT_LOOKUP_MEMBER + VTU SECURE enforce isolation. */
++	{
++		u32 all_ports = GENMASK(QCA8386_NUM_PORTS - 1, 0);
++		ret = qca8386_write(priv, QCA8386_REG_GLOBAL_FW_CTRL1,
++				    FIELD_PREP(QCA8386_FW_CTRL1_IGMP_DP_MASK, all_ports) |
++				    FIELD_PREP(QCA8386_FW_CTRL1_BC_DP_MASK, all_ports) |
++				    FIELD_PREP(QCA8386_FW_CTRL1_MC_DP_MASK, all_ports) |
++				    FIELD_PREP(QCA8386_FW_CTRL1_UC_DP_MASK, all_ports));
++		if (ret)
++			goto err_clk_disable;
++	}
+ 
+-	/* Standalone user ports: each one talks only to the CPU port, and the
+-	 * CPU port is a member of each of them. Also give every port a default
+-	 * egress VID so port-based VLAN behaves.
+-	 */
++	/* Standalone user ports: each talks only to the CPU port. */
+ 	dsa_switch_for_each_user_port(dp, ds) {
+ 		u8 port = dp->index, cpu_port = dp->cpu_dp->index;
+ 
+@@ -673,19 +866,16 @@
+ 				  BIT(port), BIT(port));
+ 		if (ret)
+ 			goto err_clk_disable;
++	}
+ 
+-		ret = qca8386_rmw(priv, QCA8386_EGRESS_VLAN(port),
+-				  QCA8386_EGREES_VLAN_PORT_MASK(port),
+-				  QCA8386_EGREES_VLAN_PORT(port, QCA8386_PORT_VID_DEF));
+-		if (ret)
+-			goto err_clk_disable;
++	ds->max_num_bridges = DSA_TAG_8021Q_MAX_NUM_BRIDGES;
++	ds->fdb_isolation = true;
+ 
+-		ret = qca8386_write(priv, QCA8386_REG_PORT_VLAN_CTRL0(port),
+-				    QCA8386_PORT_VLAN_CVID(QCA8386_PORT_VID_DEF) |
+-				    QCA8386_PORT_VLAN_SVID(QCA8386_PORT_VID_DEF));
+-		if (ret)
+-			goto err_clk_disable;
+-	}
++	rtnl_lock();
++	ret = dsa_tag_8021q_register(ds, htons(ETH_P_8021Q));
++	rtnl_unlock();
++	if (ret)
++		goto err_clk_disable;
+ 
+ 	/* Read one of the registers we just wrote straight back. Before the
+ 	 * switch-core reset this read returned 0 no matter what we wrote, so it
+@@ -760,8 +950,18 @@
+ 				    struct netlink_ext_ack *extack)
+ {
+ 	struct qca8386_priv *priv = ds->priv;
++	int ret;
++
++	ret = qca8386_update_port_member(priv, port, bridge.dev, true);
++	if (ret)
++		return ret;
+ 
+-	return qca8386_update_port_member(priv, port, bridge.dev, true);
++	ret = qca8386_rmw(priv, QCA8386_PORT_LOOKUP_CTRL(port),
++			  QCA8386_PORT_LOOKUP_LEARN, QCA8386_PORT_LOOKUP_LEARN);
++	if (ret)
++		return ret;
++
++	return dsa_tag_8021q_bridge_join(ds, port, bridge, tx_fwd_offload, extack);
+ }
+ 
+ static void qca8386_port_bridge_leave(struct dsa_switch *ds, int port,
+@@ -770,6 +970,11 @@
+ 	struct qca8386_priv *priv = ds->priv;
+ 	int ret;
+ 
++	dsa_tag_8021q_bridge_leave(ds, port, bridge);
++
++	qca8386_rmw(priv, QCA8386_PORT_LOOKUP_CTRL(port),
++		    QCA8386_PORT_LOOKUP_LEARN, 0);
++
+ 	ret = qca8386_update_port_member(priv, port, bridge.dev, false);
+ 	if (ret)
+ 		dev_err(priv->dev,
+@@ -926,6 +1131,10 @@
+ {
+ 	struct qca8386_priv *priv = ds->priv;
+ 
++	rtnl_lock();
++	dsa_tag_8021q_unregister(ds);
++	rtnl_unlock();
++
+ 	clk_bulk_disable_unprepare(QCA8386_NUM_CLKS, priv->clks);
+ }
+ 
+@@ -939,6 +1148,8 @@
+ 	.port_stp_state_set	= qca8386_port_stp_state_set,
+ 	.port_bridge_join	= qca8386_port_bridge_join,
+ 	.port_bridge_leave	= qca8386_port_bridge_leave,
++	.tag_8021q_vlan_add	= qca8386_tag_8021q_vlan_add,
++	.tag_8021q_vlan_del	= qca8386_tag_8021q_vlan_del,
+ };
+ 
+ /* ---- probe / remove ---------------------------------------------------- */
+@@ -953,6 +1164,7 @@
+ 		return -ENOMEM;
+ 
+ 	priv->dev = &mdiodev->dev;
++	mutex_init(&priv->vtu_mutex);
+ 	priv->bus = mdiodev->bus;
+ 	priv->info = of_device_get_match_data(priv->dev);
+ 	if (!priv->info)

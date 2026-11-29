@@ -1,0 +1,15 @@
+[Unit]
+Description=JDCloud ER2 Passwordless Web Shell (ttyd)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root
+Environment=TERM=xterm-256color
+Environment=HOME=/root
+ExecStart=/usr/local/bin/ttyd -p 7681 -W -t fontSize=13 -t "fontFamily=JetBrains Mono,Fira Code,Consolas,monospace" -t 'theme={"background":"#151e27","foreground":"#ebe3d3","cursor":"#c9a87c","selectionBackground":"#2c3b4c","black":"#1c2733","red":"#d4655c","green":"#5ea885","yellow":"#d49b54","blue":"#6b93b5","magenta":"#a98cc2","cyan":"#69a8b0","white":"#ebe3d3"}' /bin/bash --login
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
