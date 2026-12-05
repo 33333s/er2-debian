@@ -139,3 +139,5 @@ All drivers and components used in this project and its prebuilt releases are op
 | **Debian 13 (Trixie) ARM64** | [debian.org](https://www.debian.org/) | DFSG / Free Software |
 | **Lucide SVG Icons** | [lucide.dev](https://lucide.dev/) (bundled in `webui/frontend/icons/`) | `ISC` |
 | **ttyd Web Terminal** | [tsl0922/ttyd](https://github.com/tsl0922/ttyd) (installed at runtime by `webui/install.sh`) | `MIT` |
+
+Full license text: [`LICENSE`](LICENSE) (MIT). Per-component notes: [`NOTICE.md`](NOTICE.md).

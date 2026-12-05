@@ -150,3 +150,5 @@ er2-debian/
 | **Debian 13 (Trixie) ARM64** | [debian.org](https://www.debian.org/) | DFSG / 自由软件 |
 | **Lucide SVG 图标库** | [lucide.dev](https://lucide.dev/)（内置于 `webui/frontend/icons/`） | `ISC` |
 | **ttyd Web 终端** | [tsl0922/ttyd](https://github.com/tsl0922/ttyd)（由 `webui/install.sh` 运行时下载） | `MIT` |
+
+完整许可证见 [`LICENSE`](LICENSE)（MIT），各组件说明见 [`NOTICE.md`](NOTICE.md)。
